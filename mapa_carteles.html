@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa de Carteles — Base de Datos V1.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #161920;
+    --border: #2a2e3a;
+    --accent: #f5c842;
+    --accent2: #4af0c4;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --card: #1c2030;
+  }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+    z-index: 1000;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.05rem;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .logo span { color: var(--accent2); }
+
+  .search-wrap {
+    position: relative;
+    flex: 1;
+    max-width: 340px;
+  }
+  .search-icon {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 0.9rem;
+    pointer-events: none;
+  }
+  #search {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 32px 8px 36px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color .2s;
+  }
+  #search:focus { border-color: var(--accent2); }
+  #search::placeholder { color: var(--muted); }
+
+  /* Botón limpiar búsqueda */
+  #search-clear {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 1.1rem;
+    line-height: 1;
+    display: none;
+    padding: 0 2px;
+    transition: color .15s;
+  }
+  #search-clear:hover { color: var(--text); }
+  #search-clear.visible { display: block; }
+
+  .header-right {
+    display: flex;
+    gap: 16px;
+    margin-left: auto;
+    align-items: center;
+  }
+
+  /* Leyenda */
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.62rem;
+    color: var(--muted);
+  }
+  .legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .legend-sep { margin: 0 4px; opacity: .3; }
+
+  /* Contadores separados */
+  .stats { display: flex; gap: 14px; align-items: center; }
+  .stat { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+  .stat-val { font-size: 1rem; font-weight: 500; color: var(--accent); line-height: 1; }
+  .stat-val.green { color: var(--accent2); }
+  .stat-lbl { font-size: 0.58rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+
+  /* Botón ver todos */
+  #btn-reset-map {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    padding: 6px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color .2s, color .2s;
+  }
+  #btn-reset-map:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  /* ── MAIN ── */
+  .main { display: flex; flex: 1; overflow: hidden; }
+
+  /* ── SIDEBAR ── */
+  #sidebar {
+    width: 300px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .sidebar-header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.62rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #count-display { color: var(--accent2); font-weight: 500; }
+  #list {
+    overflow-y: auto;
+    flex: 1;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  #list::-webkit-scrollbar { width: 4px; }
+  #list::-webkit-scrollbar-track { background: transparent; }
+  #list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .list-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid rgba(42,46,58,0.5);
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .list-item:hover { background: rgba(245,200,66,0.06); }
+  .list-item.active {
+    background: rgba(74,240,196,0.08);
+    border-left: 3px solid var(--accent2);
+    padding-left: 11px;
+  }
+
+  /* Puntito de tipo en la lista */
+  .item-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .thumb-wrap {
+    width: 52px;
+    height: 40px;
+    border-radius: 4px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+  .thumb-placeholder, .thumb-error {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    opacity: 0.35;
+    background: var(--bg);
+    transition: opacity .2s;
+  }
+  .list-item.active .thumb-placeholder,
+  .list-item:hover .thumb-placeholder { opacity: 0.6; }
+
+  .item-info { flex: 1; min-width: 0; }
+  .item-num {
+    font-size: 0.55rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+  .item-name {
+    font-size: 0.72rem;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+  }
+
+  .no-results {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.7;
+  }
+
+  /* ── MAP ── */
+  #map { flex: 1; background: #0b0e16; }
+
+  /* ── POPUP ── */
+  .leaflet-popup-content-wrapper {
+    background: var(--card) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.6) !important;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+  .leaflet-popup-tip { background: var(--card) !important; }
+  .leaflet-popup-content { margin: 0 !important; width: 240px !important; }
+
+  .popup-img-wrap {
+    width: 100%;
+    height: 155px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  /* Sin pointer-events:none — permite scroll dentro del iframe */
+  .popup-img-wrap iframe { width: 100%; height: 100%; border: none; }
+
+  .popup-no-img {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.5rem; opacity: 0.3;
+  }
+  .popup-body { padding: 11px 14px; }
+  .popup-tag {
+    font-size: 0.55rem; color: var(--accent2);
+    letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 3px;
+  }
+  .popup-title {
+    font-family: 'Syne', sans-serif; font-size: 0.88rem; font-weight: 700;
+    color: var(--text); line-height: 1.3; margin-bottom: 6px;
+  }
+  .popup-coords { font-size: 0.6rem; color: var(--muted); }
+  .popup-btn {
+    display: block; margin: 8px 14px 12px;
+    background: var(--accent); color: #0d0f14;
+    text-align: center; padding: 7px; border-radius: 5px;
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; font-weight: 500;
+    text-decoration: none; transition: opacity .2s;
+  }
+  .popup-btn:hover { opacity: 0.85; }
+
+  /* ── MARKERS ── */
+  .custom-marker {
+    border: 2px solid #0d0f14;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    width: 22px; height: 22px;
+    transition: transform .2s, box-shadow .2s;
+    cursor: pointer;
+  }
+  .custom-marker.selected { transform: rotate(-45deg) scale(1.3); }
+
+  /* Leaflet */
+  .leaflet-control-zoom a {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+  }
+  .leaflet-control-zoom a:hover { background: var(--card) !important; }
+  .leaflet-control-attribution {
+    background: rgba(13,15,20,0.8) !important;
+    color: var(--muted) !important; font-size: 9px !important;
+  }
+  .leaflet-control-attribution a { color: var(--accent2) !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">CARTEL<span>MAP</span></div>
+
+  <div class="search-wrap">
+    <span class="search-icon">⌕</span>
+    <input type="text" id="search" placeholder="Buscar dirección...">
+    <button id="search-clear" title="Limpiar">×</button>
+  </div>
+
+  <div class="header-right">
+    <div class="legend">
+      <span class="legend-dot" style="background:#f5c842"></span>
+      <span>Carteles</span>
+      <span class="legend-sep">|</span>
+      <span class="legend-dot" style="background:#4af0c4"></span>
+      <span>Pantallas</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-val" id="stat-carteles">—</span>
+        <span class="stat-lbl">Carteles</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val green" id="stat-pantallas">—</span>
+        <span class="stat-lbl">Pantallas</span>
+      </div>
+    </div>
+
+    <button id="btn-reset-map">⊙ Ver todos</button>
+  </div>
+</header>
+
+<div class="main">
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <span>Listado</span>
+      <span id="count-display">—</span>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── 1. DATA: isPantalla y driveId pre-calculados UNA vez (fix #9) ─────────────
+const RAW = [{"direccion":"Punta chacra camino de los vascos","imagen_url":"https://drive.google.com/thumbnail?id=11XKaqN3XB6pcIMkeZMa_eBnznS0AMr_k&sz=w300","lat":-32.9021428,"lng":-60.9280843},{"direccion":"Puntachacra camino de los vascos","imagen_url":"https://drive.google.com/thumbnail?id=1Vq3fBUNZjgkenMrymRDm-iRklGTX2okB&sz=w300","lat":-32.9020795,"lng":-60.9274272},{"direccion":"Ruta 9 y catamarca","imagen_url":"https://drive.google.com/thumbnail?id=1eLLBSidP7rUlYfq3AYlgeUZ7IDclrL44&sz=w300","lat":-32.905517,"lng":-60.9085397},{"direccion":"Ruta 9 y Urquiza","imagen_url":"https://drive.google.com/thumbnail?id=1SH8v0HpjX2JNP_dAQ2JyIbjrIcZtAWfq&sz=w300","lat":-32.9055055,"lng":-60.9089545},{"direccion":"San martin 700-799 roldan","imagen_url":"https://drive.google.com/thumbnail?id=13QkwURiiSCWFMv3qyRYM3XYogi8UMJaZ&sz=w300","lat":-32.9003088,"lng":-60.9076332},{"direccion":"Catamarca y amenabar","imagen_url":"https://drive.google.com/thumbnail?id=1E2HN4ztdcs6KR4O3nxh11Z6ZLSETcIvq&sz=w300","lat":-32.9064752,"lng":-60.9034684},{"direccion":"Ctamarca y bs as","imagen_url":"https://drive.google.com/thumbnail?id=1pXKvPubplrU5Lgiak-FsbBfl2FL-g0oV&sz=w300","lat":-32.9069658,"lng":-60.9007382},{"direccion":"Catamarca y bs as mano hacia Cordoba","imagen_url":"https://drive.google.com/thumbnail?id=1IBnahY4DFnM-RQYNEQI4L_MJxDIBIg1v&sz=w300","lat":-32.9070044,"lng":-60.900295},{"direccion":"Ruta 9 y cartel de Roldan","imagen_url":"https://drive.google.com/thumbnail?id=1VH9KRsEMNRNpe-b1Zu-GZ9QCYUg25oHM&sz=w300","lat":-32.9079541,"lng":-60.8953815},{"direccion":"Ruta 9 pasando cartel roldan yendo ros","imagen_url":"https://drive.google.com/thumbnail?id=1GY8lYkYOZxtigXUGzokXyrm6nZoGgljD&sz=w300","lat":-32.9080647,"lng":-60.8945567},{"direccion":"Ruta 9 y grl lopez","imagen_url":"https://drive.google.com/thumbnail?id=1bNQKlAtOscqEzxFliTY-69R2HVDIHS9D&sz=w300","lat":-32.9201734,"lng":-60.8186331},{"direccion":"Ruta 9 y juan elorza","imagen_url":"https://drive.google.com/thumbnail?id=1vL11aNAylFlYSBWYLM_BTeloIYEryGPi&sz=w300","lat":-32.9208345,"lng":-60.8149219},{"direccion":"Ruta 9 1870 y juan elorza","imagen_url":"https://drive.google.com/thumbnail?id=1dN4FLolZokXL7ODm1BUA5DuUh9QAhkiy&sz=w300","lat":-32.9208539,"lng":-60.8145015},{"direccion":"Angelome y san jose","imagen_url":"https://drive.google.com/thumbnail?id=12fMf2DXbJ4CwhTHNNMadNFuuyA99t6Eu&sz=w300","lat":-32.9204647,"lng":-60.8120171},{"direccion":"Gral paz y juan elorza","imagen_url":"https://drive.google.com/thumbnail?id=1_MQHfQgPFZPTe9lTbR9us4OKvkcJc0nL&sz=w300","lat":-32.914263,"lng":-60.8130172},{"direccion":"Gral paz y hipolito irigoyen","imagen_url":"https://drive.google.com/thumbnail?id=1wqP-VqTBhRtRYwYkPoqwdquWpPUFqZJi&sz=w300","lat":-32.9148203,"lng":-60.8094683},{"direccion":"Gral paz e hipolito irigoyen","imagen_url":"https://drive.google.com/thumbnail?id=1bwxLUO_x9Bw6jR6FvUu_js-HheR3DOBe&sz=w300","lat":-32.9148273,"lng":-60.8092521},{"direccion":"Ruta 9 y burucuya","imagen_url":"https://drive.google.com/thumbnail?id=1whC9LGowoezQfOQfOx8-nFLBo_xY5ABo&sz=w300","lat":-32.922898,"lng":-60.7999622},{"direccion":"Ruta 9 y burucuya","imagen_url":"https://drive.google.com/thumbnail?id=1ZE4gQVHv9DBDJqbgdJaMuOYIUANIL6GE&sz=w300","lat":-32.9229861,"lng":-60.7995076},{"direccion":"Ruta 9 y echeverria","imagen_url":"https://drive.google.com/thumbnail?id=1ESK7pzydrMG3NsT2OYzqeKsMKdr6Dvxp&sz=w300","lat":-32.9233154,"lng":-60.7936859},{"direccion":"Ruta 9 y echeverria mano a ros","imagen_url":"https://drive.google.com/thumbnail?id=1XDMIHPo8Tvi07fhDHso5IDUpuQoER9tJ&sz=w300","lat":-32.9233835,"lng":-60.7933452},{"direccion":"Ruta 9 y yacireta","imagen_url":"https://drive.google.com/thumbnail?id=1rhtyQwI8KkAl_ao1lOpbm213QxexXwPG&sz=w300","lat":-32.9237707,"lng":-60.7863634},{"direccion":"Ruta 9 y puerta del sol","imagen_url":"https://drive.google.com/thumbnail?id=1ggRDpkDBUK0QfgtQl8TruLhP-YWNQCxk&sz=w300","lat":-32.9240305,"lng":-60.7809199},{"direccion":"Ruta 9 y gral Urquiza","imagen_url":"https://drive.google.com/thumbnail?id=171xu1pxpOifnISBXVWno0yVdHBrMme3R&sz=w300","lat":-32.9247625,"lng":-60.7709381},{"direccion":"Ruta 9 y gral Urquiza","imagen_url":"https://drive.google.com/thumbnail?id=1Evx6NIGj1tj5R84r5SbXHTDEwWG0ZlZb&sz=w300","lat":-32.9246792,"lng":-60.7712237},{"direccion":"Illia y c de gomez","imagen_url":"https://drive.google.com/thumbnail?id=1H6J9GIxkYQirqavFUaaIM6RZcwPNpM-n&sz=w300","lat":-32.9276558,"lng":-60.771957},{"direccion":"Illia y guatambu","imagen_url":"https://drive.google.com/thumbnail?id=1AAgeRZv7AWRFaxtVTm1DYn97Z4-slo_b&sz=w300","lat":-32.9281266,"lng":-60.783648},{"direccion":"Illia y ñandumbay","imagen_url":"https://drive.google.com/thumbnail?id=1vAOhngRU0KOBe39MC3ZqOy4cT3OvwRAw&sz=w300","lat":-32.9282479,"lng":-60.7872891},{"direccion":"Illia y jacaranda","imagen_url":"https://drive.google.com/thumbnail?id=1aP8SE44UsdpphZ62VglcW6Ct42TIU7CY&sz=w300","lat":-32.9283168,"lng":-60.7891382},{"direccion":"Illia 440 country vida","imagen_url":"https://drive.google.com/thumbnail?id=1cLvanexBBYaO9yjnfV5pwqvSvurs5q7S&sz=w300","lat":-32.9284887,"lng":-60.7939326},{"direccion":"Illia y ñandu","imagen_url":"https://drive.google.com/thumbnail?id=1Vd8SWzpDWxRkers668fZkBTk5EKG9b-v&sz=w300","lat":-32.9286269,"lng":-60.7969853},{"direccion":"Illia y los nogales","imagen_url":"https://drive.google.com/thumbnail?id=1rm0GMjdsSoy61Or5-02O7Y-o4_cw3H7m&sz=w300","lat":-32.9286883,"lng":-60.7987703},{"direccion":"Illia y los nogales pasando","imagen_url":"https://drive.google.com/thumbnail?id=1AvOKIxNRgx7C1xjNE32L3iVscRpHt3aB&sz=w300","lat":-32.9286551,"lng":-60.7992434},{"direccion":"Illia y julio argentino roca","imagen_url":"https://drive.google.com/thumbnail?id=1wMlV04hR3RiCCiZdKRqySP5qSQxMUhow&sz=w300","lat":-32.9287828,"lng":-60.8017426},{"direccion":"Illia y catamarca","imagen_url":"https://drive.google.com/thumbnail?id=1-zXMeAM_qARQSb5Prf1EsYb2_QQjJnWe&sz=w300","lat":-32.9289047,"lng":-60.8047047},{"direccion":"Illia y juan jose paso","imagen_url":"https://drive.google.com/thumbnail?id=1IETQnySHMAmWMaX0PfOi0mMki_FoGDla&sz=w300","lat":-32.9290777,"lng":-60.8086891},{"direccion":"Illia y rotonda irigoyen","imagen_url":"https://drive.google.com/thumbnail?id=1PabOd19TdtYoVw-3ubeeOUMZuHIDyAom&sz=w300","lat":-32.9291456,"lng":-60.8109804},{"direccion":"Illia y rotonda irigoyen","imagen_url":"https://drive.google.com/thumbnail?id=1vn5a1VQb5ZCGVAbYtWl6w2aKDtOQ4DDp&sz=w300","lat":-32.929111,"lng":-60.8109124},{"direccion":"Illia y candelaria","imagen_url":"https://drive.google.com/thumbnail?id=17VXJaEEKoR98xV4uBbCPCl2ncxOznI8W&sz=w300","lat":-32.9291816,"lng":-60.81356},{"direccion":"Illia y candelaria","imagen_url":"https://drive.google.com/thumbnail?id=1drc0efrpyuPShaJAvV2gqEZpunwiD3kt&sz=w300","lat":-32.9292334,"lng":-60.8140388},{"direccion":"Illia y jua baustista alverdi","imagen_url":"https://drive.google.com/thumbnail?id=164woUKhyoFzj-lHXE3zKo_-nLEIkeR8r&sz=w300","lat":-32.9293105,"lng":-60.8175398},{"direccion":"Illia y juan bautista alberdi","imagen_url":"https://drive.google.com/thumbnail?id=109oMB3WJ9ieXuua5UBFtq0ursPSv80s_&sz=w300","lat":-32.9293603,"lng":-60.8177872},{"direccion":"Jose hernandez cantegril","imagen_url":"https://drive.google.com/thumbnail?id=1_cn5DUIhrbNf9xqf3JOjpg9S__N5mK8l&sz=w300","lat":-32.9268647,"lng":-60.8430586},{"direccion":"Hipolito iriogoyen y castelli","imagen_url":"https://drive.google.com/thumbnail?id=1sgqBkXsq6FufAUBQ9IiVqf1FFkidFp1X&sz=w300","lat":-32.9280222,"lng":-60.8120191},{"direccion":"Hipolito irigoyen y araoz","imagen_url":"https://drive.google.com/thumbnail?id=1Tdy_sHPfOTw6aSU57j23c_48I96Bm96H&sz=w300","lat":-32.9249668,"lng":-60.8116661},{"direccion":"Hipolito irigoyen y bernardo houssey","imagen_url":"https://drive.google.com/thumbnail?id=1UqcuqHOuvoSnpjJ2bZwli1oWO1OLrnzw&sz=w300","lat":-32.923337,"lng":-60.8114317},{"direccion":"Pantalla 1 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1cU6FuTERlco7KoxlsxFutq62lZ7cRH7o&sz=w300","lat":-32.924557,"lng":-60.772565},{"direccion":"Pantalla 2 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1LgdIy2wogTh2ydVMpafih_Z_VnahTWby&sz=w300","lat":-32.92409,"lng":-60.780043},{"direccion":"Pantalla 3 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1_Ibippw4muW9xUFMWM0rGN4cnxfDoXDy&sz=w300","lat":-32.924052,"lng":-60.780039},{"direccion":"Pantalla 4 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1V714MYCaRB9ATzCSBXaVoU2OmHSFBry8&sz=w300","lat":-32.924019,"lng":-60.782813},{"direccion":"Pantalla 5 Ruta 9 de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1aenVgDNRCoUDqfFehBsD22zrLXPo0zHk&sz=w300","lat":-32.923793,"lng":-60.784618},{"direccion":"Pantalla 6 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1HZld2dGbG6tREYbBK1OAQYFbT6kalBzG&sz=w300","lat":-32.923714,"lng":-60.786776},{"direccion":"Pantalla 7 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1Fux29UAQ1_thOZghUxKWQAMgWj944rdH&sz=w300","lat":-32.923677,"lng":-60.788739},{"direccion":"Pantalla 8 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=15hZLw1FJhgCc4OG_uQe0apBt8qjfF0Jy&sz=w300","lat":-32.923406,"lng":-60.791888},{"direccion":"Pantalla 9 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1S1XO1QcyjehyzpKbV03lqen8rDmOobLH&sz=w300","lat":-32.923387,"lng":-60.793645},{"direccion":"Pantalla 10 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1tujq6aawz4GeFuBBf_233Qb_rMrH-uMK&sz=w300","lat":-32.923096,"lng":-60.797528},{"direccion":"Pantalla 11 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1hVBJaCNI5-K-R8VaG_J37oOXxxQ8CRvq&sz=w300","lat":-32.922953,"lng":-60.799335},{"direccion":"Pantalla 12 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1vicuOQPvkrCD4KqNdVvuUY94CKF8EssH&sz=w300","lat":-32.922903,"lng":-60.800164},{"direccion":"Pantalla 13 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1s3HtFXmynjeN36ekegEeV4sj5U6tMkTu&sz=w300","lat":-32.922898,"lng":-60.800165},{"direccion":"Pantalla 14 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1t-RVR_K2ARJzirzC8fkq4j20D2IZEilP&sz=w300","lat":-32.922804,"lng":-60.80284},{"direccion":"Pantalla 15 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1OMg5dzsKP2Scf1nVwSZKG5FU0aUxLOyE&sz=w300","lat":-32.922694,"lng":-60.803651},{"direccion":"Pantalla 16 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1iskz6krOA20-PKd7PnjiWBgU3C__TkFp&sz=w300","lat":-32.922449,"lng":-60.805786},{"direccion":"Pantalla 17 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1ddErzXcQo8M2EX-umtPdFuZJS76Dw7_9&sz=w300","lat":-32.922465,"lng":-60.805809},{"direccion":"Pantalla 18 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1U_aSe0ySAFaUtwhYRSCDGCOqGEPBOEeO&sz=w300","lat":-32.92198,"lng":-60.808223},{"direccion":"Pantalla 19 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1bAa1aEblOxNu7gbN2fPl11_k57gBzBlF&sz=w300","lat":-32.921751,"lng":-60.80954},{"direccion":"Pantalla 20 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1nJsj04Gvh1LMewCQ9IWOSfwMPeCagEGY&sz=w300","lat":-32.921664,"lng":-60.810408},{"direccion":"Pantalla 21 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1j8CJqEZGC_rkc9UgCdRJBS_KdH8w4O3A&sz=w300","lat":-32.921663,"lng":-60.810411},{"direccion":"Pantalla 22 Ruta 9 de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1gdeC6dkORH4hvxG8vdBerOLsIDn9Tpdt&sz=w300","lat":-32.920783,"lng":-60.815254},{"direccion":"Pantalla 23 Ruta 9 de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1jPS_ScdN_WVRAvR-X400ShzGLzVae&sz=w300","lat":-32.920478,"lng":-60.816617},{"direccion":"Pantalla 24 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1jFcIectyabLDc2pWGOzZ64yDARaSQyde&sz=w300","lat":-32.920492,"lng":-60.816937},{"direccion":"Pantalla 25 Ruta 9 de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1hGH9lieASD5DRYYSf9jryqlAeWPBo7Jy&sz=w300","lat":-32.920128,"lng":-60.819048},{"direccion":"Pantalla 26 Ruta 9 de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1nFcT3V6v83GyFQdSVYO7KBL1bg_oHWgW&sz=w300","lat":-32.920128,"lng":-60.819055},{"direccion":"Pantalla 27 Ruta 9 de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1IlqdjW-kV124JOzi-no2DM2H2XkzkAv_&sz=w300","lat":-32.919361,"lng":-60.822894},{"direccion":"Pantalla 28 Ruta 9 de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1KBP3fJYhJHByXn2QFxIUXx9g1ksl35dg&sz=w300","lat":-32.919211,"lng":-60.822832},{"direccion":"Pantalla 29 Ruta 9 de Funes a Roldan","imagen_url":"https://drive.google.com/thumbnail?id=1N-ky9BwSz36EoBH3L5DtaDBQnw2Hqp0W&sz=w300","lat":-32.912871,"lng":-60.867294},{"direccion":"Pantalla 30 Ruta 9 y Cruce AO12","imagen_url":"https://drive.google.com/thumbnail?id=1I-iaaRQY_lcTaeOyFgU4DdCTleVvn6_8&sz=w300","lat":-32.909147,"lng":-60.895146},{"direccion":"Pantalla 31 Cruce AO12 y Ruta 9","imagen_url":"https://drive.google.com/thumbnail?id=1X0Vpf7RH7W3wPSSJF8wF3wfXhRyjIbaz&sz=w300","lat":-32.908995,"lng":-60.895135},{"direccion":"Pantalla 32 Ruta 9 de Funes a Roldan","imagen_url":"https://drive.google.com/thumbnail?id=1UYd7flF3jcZO8-mmhidEWa5VylcsWwUy&sz=w300","lat":-32.929541,"lng":-60.820938},{"direccion":"Pantalla 33 Rotonda Galindo Y fuerza Area","imagen_url":"https://drive.google.com/thumbnail?id=1rJty5jDhatnSOQ_QfiWk2mv2YhLyhqo9&sz=w300","lat":-32.929424,"lng":-60.819726},{"direccion":"Pantalla 34 Fuerza Area y Galindo de Roldan a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1-zfUTxnFMw_AukGVmBzlc7UCRd1sr-lp&sz=w300","lat":-32.929379,"lng":-60.819296},{"direccion":"Pantalla 35 Fuerza Area de Funes A Roldan","imagen_url":"https://drive.google.com/thumbnail?id=1Fmhk96ed_ohZ8GXM1jWuu3GBq3ysGeZM&sz=w300","lat":-32.929381,"lng":-60.818902},{"direccion":"Pantalla 36 Fuerza Area de Funes a Roldan","imagen_url":"https://drive.google.com/thumbnail?id=1TC8pH1hr7EOYsV5KZia12CROZeU24rle&sz=w300","lat":-32.92935,"lng":-60.818647},{"direccion":"Pantalla 37 Fuerza Area de Roldan a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1MuLpPe2BLPL-Koa5p3wAJgpyyd5QobEi&sz=w300","lat":-32.929282,"lng":-60.817966},{"direccion":"Pantalla 38 Fuerza Area de Roldan a Funes","imagen_url":"https://drive.google.com/thumbnail?id=12AiJjLtpdkIgmD1vHlmahgzcZFTOkBYy&sz=w300","lat":-32.929282,"lng":-60.817044},{"direccion":"Pantalla 39 Fuerza Área de Roldan a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1DmkFQilwZ6V7u2794I5TtAEGykjEDaI-&sz=w300","lat":-32.929282,"lng":-60.817032},{"direccion":"Pantalla 40 Fuerza Área de Funes a Roldan Liceo","imagen_url":"https://drive.google.com/thumbnail?id=1Ck_LaXvt5IWrf802A3Yqh-99N7smPHIF&sz=w300","lat":-32.929245,"lng":-60.815218},{"direccion":"Pantalla 41 Fuerza Area de Funes a Rosario Liceo","imagen_url":"https://drive.google.com/thumbnail?id=1fxdR1r2PnySnlKmaDPUMh1VXFuzBZbw3&sz=w300","lat":-32.929278,"lng":-60.815266},{"direccion":"Pantalla 42 de Funes a Rosario Fuerza Area","imagen_url":"https://drive.google.com/thumbnail?id=1ko2h4RUl4zUmX_RiufbO0VwnZUzYLbDs&sz=w300","lat":-32.929221,"lng":-60.813465},{"direccion":"Pantalla 43 Fuerza Area de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1eH9W5GaiCuwksG1fDRLnvojGm-Ed0S2Z&sz=w300","lat":-32.929208,"lng":-60.812854},{"direccion":"Pantalla 44 Illia de Funes a Rosario San Sebastian","imagen_url":"https://drive.google.com/thumbnail?id=1EbYmpF65iE1kxsZ0oqgreFqNHRzFyo3U&sz=w300","lat":-32.929125,"lng":-60.809793},{"direccion":"Pantalla 45 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1FLU8UvPXqVx9DcDj1Al7aZQWaJHumYvo&sz=w300","lat":-32.929026,"lng":-60.807668},{"direccion":"Pantalla 46 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1JR-guaIfsl5k2I4gXotDk1zYjoVdKPQZ&sz=w300","lat":-32.928972,"lng":-60.806283},{"direccion":"Pantalla 47 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1mHHdUCPh-vL2uog1SEZe68FCzRWGCNyB&sz=w300","lat":-32.928898,"lng":-60.804778},{"direccion":"Pantalla 48 Illia de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1aTGB0vlrTLti5euEWd_AVz_QbMVPN5Hh&sz=w300","lat":-32.928715,"lng":-60.800829},{"direccion":"Pantalla 49 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1irG9ob5_yoUU_B4eRNvov4MwsfC4zUaW&sz=w300","lat":-32.928697,"lng":-60.799713},{"direccion":"Pantalla 50 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1OrNQQH6Uw4TUMgwq2DhjCXObhRoomPjJ&sz=w300","lat":-32.928666,"lng":-60.798307},{"direccion":"Pantalla 51 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1B2nulKB8Z5MCATH4mNWwm2_8drj0atNa&sz=w300","lat":-32.928626,"lng":-60.797398},{"direccion":"Pantalla 52 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1KYG1sWpmMjnorCbp90ofEV7gcQ2LMcW0&sz=w300","lat":-32.928566,"lng":-60.795202},{"direccion":"Pantalla 53 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1ea6iXgVqo59DFcWJ29-DeCnh4Jt73-Ct&sz=w300","lat":-32.928499,"lng":-60.79352},{"direccion":"Pantalla 54 Illia de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1m5YhLT9xrqoEizUZ4GvVf0jJQSH_trh0&sz=w300","lat":-32.928482,"lng":-60.793219},{"direccion":"Pantalla 55 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1_z4Es4ZWVG85NtoT3IgNGKhhob36-a1p&sz=w300","lat":-32.928444,"lng":-60.792401},{"direccion":"Pantalla 56 Illia de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1tHqEhbIa0tVIaQVRvEyWiGIVN7gfEs8F&sz=w300","lat":-32.928392,"lng":-60.791031},{"direccion":"Pantalla 57 Illia de Funes a Rosario","imagen_url":"https://drive.google.com/thumbnail?id=1xI0DjrhN8GmjQE0ZkrstJSPkWB6QVLnj&sz=w300","lat":-32.928252,"lng":-60.786203},{"direccion":"Pantalla 58 Illia de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1kJUl2FwlMUx2oSG3huC3GH2ewR9kT56L&sz=w300","lat":-32.928192,"lng":-60.785416},{"direccion":"Pantalla 59 Illia de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1SEy4oUv6jM98dq629O_9oMuUY84e6oSY&sz=w300","lat":-32.928169,"lng":-60.784369},{"direccion":"Pantalla 60 Illia de Rosario a Funes","imagen_url":"https://drive.google.com/thumbnail?id=1xVAFq_k2bF8Bm1XknRXpg-zM13kM57A4&sz=w300","lat":-32.927931,"lng":-60.778202},{"direccion":"Pantalla 61 Yrigoyen de Ruta 9 a Fuerza Aerea","imagen_url":"https://drive.google.com/thumbnail?id=16Upnf5xD6u9W0bV-8nSPrh7JLOE2bMnz&sz=w300","lat":-32.928236,"lng":-60.812031},{"direccion":"Pantalla 62 Yrigoyen de Ruta 9 a Fuerza Aerea","imagen_url":"https://drive.google.com/thumbnail?id=1Ul6M3s4SRA716LN5JlWulF4xfxRxiWYw&sz=w300","lat":-32.927323,"lng":-60.811961},{"direccion":"Pantalla 63 Yrigoyen de Ruta 9 a Fuerza Aerea","imagen_url":"https://drive.google.com/thumbnail?id=119rs_BbkjAuayGtA067OCXnK85AQ1ZLL&sz=w300","lat":-32.924947,"lng":-60.811659},{"direccion":"Pantalla 64 Yrigoyen de Ruta 9 a Fuerza Aerea","imagen_url":"https://drive.google.com/thumbnail?id=128TshZRLUSfDMsDjnZzx75t-SQbddCcv&sz=w300","lat":-32.924332,"lng":-60.811538},{"direccion":"Pantalla 65 Yrigoyen de Ruta 9 a Fuerza Aerea","imagen_url":"https://drive.google.com/thumbnail?id=1P9pfZ3UmjPmy_EILO1vXjk231BVOve_A&sz=w300","lat":-32.923866,"lng":-60.811464},{"direccion":"Pantalla 66 Santa Fe y Pellegrini peatonal de Funes","imagen_url":"https://drive.google.com/thumbnail?id=1P6LyeuNm-rDSgBRpDoIbwP7xQMMF0MwO&sz=w300","lat":-32.918226,"lng":-60.810844}];
+
+const DATA = RAW.map((d, i) => ({
+  ...d,
+  idx: i,
+  isPantalla: d.direccion.toLowerCase().startsWith('pantalla'),
+  driveId: (d.imagen_url.match(/id=([^&]+)/) || [])[1] || null
+}));
+
+// ── 2. MAPA ───────────────────────────────────────────────────────────────────
+const allBounds = L.latLngBounds(DATA.map(d => [d.lat, d.lng]));
+const map = L.map('map', { zoomControl: true }).fitBounds(allBounds, { padding: [30, 30] });
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© OpenStreetMap © CARTO',
+  subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+// ── 3. ICONOS — color correcto siempre (fix #1) ───────────────────────────────
+function makeIcon(selected, isPantalla) {
+  const base  = isPantalla ? '#4af0c4' : '#f5c842';
+  const sel   = isPantalla ? '#7fff6e' : '#ffe082';
+  const color = selected ? sel : base;
+  const glow  = isPantalla ? 'rgba(74,240,196,0.65)' : 'rgba(245,200,66,0.55)';
+  return L.divIcon({
+    className: '',
+    html: `<div class="custom-marker${selected ? ' selected' : ''}"
+               style="background:${color};box-shadow:0 2px ${selected?'16':'8'}px ${glow};"></div>`,
+    iconSize: [22, 22], iconAnchor: [11, 22], popupAnchor: [0, -24]
+  });
+}
+
+// ── 4. POPUP — sin pointer-events:none (fix #10) ─────────────────────────────
+function makePopup(d) {
+  const viewUrl = d.driveId ? `https://drive.google.com/file/d/${d.driveId}/view` : '#';
+  const embed   = d.driveId ? `https://drive.google.com/file/d/${d.driveId}/preview` : '';
+  return `
+    <div>
+      <div class="popup-img-wrap">
+        ${d.driveId
+          ? `<iframe src="${embed}" allow="autoplay" loading="lazy"></iframe>`
+          : `<div class="popup-no-img">📷</div>`}
+      </div>
+      <div class="popup-body">
+        <div class="popup-tag">${d.isPantalla ? 'Pantalla' : 'Cartel'} #${d.idx + 1}</div>
+        <div class="popup-title">${d.direccion}</div>
+        <div class="popup-coords">${d.lat.toFixed(6)}, ${d.lng.toFixed(6)}</div>
+      </div>
+      <a class="popup-btn" href="${viewUrl}" target="_blank">Ver imagen completa ↗</a>
+    </div>`;
+}
+
+// ── 5. MARKERS ───────────────────────────────────────────────────────────────
+let activeIdx = null;
+
+const markers = DATA.map(d => {
+  const m = L.marker([d.lat, d.lng], { icon: makeIcon(false, d.isPantalla) });
+  m.bindPopup(makePopup(d), { maxWidth: 240, minWidth: 240 });
+  m.on('click',      () => selectItem(d.idx, false));
+  m.on('popupclose', () => { if (activeIdx === d.idx) resetActive(); });
+  m.addTo(map);
+  return m;
+});
+
+function resetActive() {
+  if (activeIdx === null) return;
+  markers[activeIdx].setIcon(makeIcon(false, DATA[activeIdx].isPantalla));
+  document.querySelector(`.list-item[data-orig-idx="${activeIdx}"]`)?.classList.remove('active');
+  activeIdx = null;
+}
+
+// ── 6. SELECT — preserva color correcto al deseleccionar (fix #1) ─────────────
+function selectItem(idx, panTo = true) {
+  if (activeIdx !== null && activeIdx !== idx) {
+    markers[activeIdx].setIcon(makeIcon(false, DATA[activeIdx].isPantalla));
+    document.querySelector(`.list-item[data-orig-idx="${activeIdx}"]`)?.classList.remove('active');
+  }
+  activeIdx = idx;
+  markers[idx].setIcon(makeIcon(true, DATA[idx].isPantalla));
+  markers[idx].openPopup();
+
+  document.querySelectorAll('.list-item').forEach(el => el.classList.remove('active'));
+  const el = document.querySelector(`.list-item[data-orig-idx="${idx}"]`);
+  if (el) {
+    el.classList.add('active');
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const ph = el.querySelector('.thumb-placeholder');
+    if (ph && DATA[idx].driveId) {
+      ph.parentElement.innerHTML =
+        `<iframe src="https://drive.google.com/file/d/${DATA[idx].driveId}/preview"
+                 style="width:100%;height:100%;border:none;pointer-events:none;"></iframe>`;
+    }
+  }
+  if (panTo) map.setView([DATA[idx].lat, DATA[idx].lng], Math.max(map.getZoom(), 15), { animate: true });
+}
+
+// ── 7. BUILD LIST — DocumentFragment, un solo reflow (fix #2) ────────────────
+const listEl  = document.getElementById('list');
+const countEl = document.getElementById('count-display');
+const statC   = document.getElementById('stat-carteles');
+const statP   = document.getElementById('stat-pantallas');
+
+function buildList(filtered) {
+  const nP = filtered.filter(d => d.isPantalla).length;
+  countEl.textContent = `${filtered.length} resultado${filtered.length !== 1 ? 's' : ''}`;
+  statC.textContent = filtered.length - nP;
+  statP.textContent = nP;
+
+  if (!filtered.length) {
+    listEl.innerHTML = '<div class="no-results">Sin resultados.<br>Probá con otro término.</div>';
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  filtered.forEach(d => {
+    const el = document.createElement('div');
+    el.className = 'list-item';
+    el.dataset.origIdx = d.idx;
+
+    const dotColor = d.isPantalla ? '#4af0c4' : '#f5c842';
+
+    const thumbDiv = document.createElement('div');
+    thumbDiv.className = 'thumb-wrap';
+    thumbDiv.innerHTML = d.driveId
+      ? `<div class="thumb-placeholder" data-id="${d.driveId}">📷</div>`
+      : `<div class="thumb-error">📷</div>`;
+
+    const info = document.createElement('div');
+    info.className = 'item-info';
+    info.innerHTML = `
+      <div class="item-num">#${String(d.idx + 1).padStart(3, '0')}</div>
+      <div class="item-name">${d.direccion}</div>`;
+
+    const dot = document.createElement('div');
+    dot.className = 'item-dot';
+    dot.style.background = dotColor;
+
+    el.appendChild(dot);
+    el.appendChild(thumbDiv);
+    el.appendChild(info);
+    el.addEventListener('click', () => selectItem(d.idx, true));
+    frag.appendChild(el);
+  });
+
+  listEl.innerHTML = '';
+  listEl.appendChild(frag);
+}
+
+buildList(DATA);
+
+// ── 8. SEARCH — debounce 180ms + botón limpiar + O(n) con Set (fix #2,3,4,5) ─
+const searchEl = document.getElementById('search');
+const clearBtn = document.getElementById('search-clear');
+let debounceTimer = null;
+
+// Set para lookup O(1) en vez de O(n²) con find() (fix #3)
+let visibleSet = new Set(DATA.map(d => d.idx));
+
+function applyFilter(q) {
+  const filtered = q ? DATA.filter(d => d.direccion.toLowerCase().includes(q)) : DATA;
+  visibleSet = new Set(filtered.map(d => d.idx));
+
+  // Si el activo quedó fuera del filtro, resetear
+  if (activeIdx !== null && !visibleSet.has(activeIdx)) {
+    map.closePopup();
+    resetActive();
+  }
+
+  DATA.forEach(d => {
+    const inFilter = visibleSet.has(d.idx);
+    if (inFilter  && !map.hasLayer(markers[d.idx])) markers[d.idx].addTo(map);
+    if (!inFilter &&  map.hasLayer(markers[d.idx])) map.removeLayer(markers[d.idx]);
+  });
+
+  if (q && filtered.length > 0) {
+    map.fitBounds(L.latLngBounds(filtered.map(d => [d.lat, d.lng])), { padding: [40, 40], maxZoom: 16 });
+  }
+
+  buildList(filtered);
+}
+
+searchEl.addEventListener('input', function () {
+  const q = this.value.toLowerCase().trim();
+  clearBtn.classList.toggle('visible', q.length > 0);
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => applyFilter(q), 180);
+});
+
+// Botón × para limpiar búsqueda (fix #5)
+clearBtn.addEventListener('click', () => {
+  searchEl.value = '';
+  clearBtn.classList.remove('visible');
+  searchEl.focus();
+  applyFilter('');
+});
+
+// ── 9. BOTÓN VER TODOS (fix #7) ───────────────────────────────────────────────
+document.getElementById('btn-reset-map').addEventListener('click', () => {
+  map.fitBounds(allBounds, { padding: [30, 30], animate: true });
+});
+</script>
+</body>
+</html>
